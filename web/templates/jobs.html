@@ -1,0 +1,7 @@
+{{define "content"}}
+{{if .PersistentJobs}}<p class="muted">Job history is persisted to the configured atomic JSON store. Unfinished work is marked interrupted on restart or shutdown and is never resumed automatically.</p>{{else}}<p class="muted">Jobs are process-local. Restarting pg-manager clears this list, but does not roll back an accepted Kubernetes patch. Configure PGMANAGER__JOB_STORE_PATH to retain history.</p>{{end}}
+{{if .Jobs}}<div class="table-wrap"><table>
+<thead><tr><th>Created</th><th>Action</th><th>Target</th><th>Status</th><th>Kubernetes change</th><th>Message</th></tr></thead>
+<tbody>{{range .Jobs}}<tr><td>{{formatTime .CreatedAt}}</td><td><a href="/jobs/{{.ID}}">{{.Action}}</a></td><td>{{.Target}}</td><td><span class="status {{.Status}}">{{.Status}}</span></td><td>{{.Phase}}</td><td>{{.Message}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<p class="empty">No actions have been submitted to this process.</p>{{end}}
+{{end}}

@@ -1,0 +1,36 @@
+{{define "base"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if and .Job (eq .Job.Status "running")}}<meta http-equiv="refresh" content="5">{{end}}
+  <title>{{.Title}} · pg-manager</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/clusters">pg-manager</a>
+  {{if .Username}}
+  <nav aria-label="Main navigation">
+    <a href="/clusters">Clusters</a>
+    <a href="/jobs">Jobs</a>
+    <a href="/metrics">Metrics</a>
+    <a href="/failover">Failover</a>
+  </nav>
+  <form method="post" action="/logout" class="inline">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <span class="muted">{{.Username}}</span>
+    <button type="submit" class="secondary">Sign out</button>
+  </form>
+  {{end}}
+</header>
+<main>
+  <div class="page-heading"><h1>{{.Title}}</h1>{{if .Context}}<span class="context">{{.Context}}</span>{{else if gt (len .Contexts) 1}}<span class="context">{{len .Contexts}} contexts</span>{{end}}</div>
+  {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+  {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+  {{range .Warnings}}<div class="warning" role="alert">{{.}}</div>{{end}}
+  {{template "content" .}}
+</main>
+<footer>pg-manager · API and server-rendered Kubernetes console</footer>
+</body>
+</html>{{end}}

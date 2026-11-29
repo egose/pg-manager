@@ -1,0 +1,29 @@
+name: Set up Go
+description: Install the repository's pinned Go, Node.js, and pnpm toolchains with asdf
+
+inputs:
+  lint-tools:
+    description: Also install Python, actionlint, and ShellCheck
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+  - name: Install asdf
+    uses: egose/actions/asdf-install@b61f648b0dc314e25fc81ac7d4e32a24a5ab5486
+  - name: Install pinned tools
+    shell: bash
+    env:
+      INSTALL_LINT_TOOLS: ${{ inputs.lint-tools }}
+    run: |
+      args=()
+      if [[ "$INSTALL_LINT_TOOLS" == 'true' ]]; then
+        args+=(--lint)
+      fi
+      bash scripts/setup-asdf-tools.sh "${args[@]}"
+  - name: Report tool versions
+    shell: bash
+    run: |
+      go version
+      node --version
+      pnpm --version

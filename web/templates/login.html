@@ -1,0 +1,11 @@
+{{define "content"}}
+<section class="card narrow">
+  <p>Sign in with the administrator account configured by the server environment.</p>
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label>Username<input name="username" autocomplete="username" required autofocus></label>
+    <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">Sign in</button>
+  </form>
+</section>
+{{end}}

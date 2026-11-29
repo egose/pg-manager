@@ -1,0 +1,30 @@
+# Go build and test output
+/dist/
+/bin/
+*.test
+*.out
+coverage.*
+/.go-release-reproducibility-*/
+
+# Node-based release tooling
+/node_modules/
+/.venv/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Workspaces and temporary files
+go.work
+go.work.sum
+/tmp/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

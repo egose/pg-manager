@@ -1,0 +1,78 @@
+{{define "content"}}
+{{with .Detail}}
+{{if .Resource}}
+<section class="card">
+  <h2>Status</h2>
+  <dl class="summary">
+    <div><dt>Namespace</dt><dd>{{.Summary.Namespace}}</dd></div>
+    <div><dt>Name</dt><dd>{{.Summary.Name}}</dd></div>
+    <div><dt>PostgreSQL</dt><dd>{{.Summary.PostgresVersion}}</dd></div>
+    <div><dt>Instances</dt><dd>{{.Summary.ReadyInstances}} / {{.Summary.Instances}} ready</dd></div>
+    <div><dt>Generation</dt><dd>{{.Summary.ObservedGeneration}} / {{.Summary.Generation}}</dd></div>
+    <div><dt>Mode</dt><dd>{{if .Summary.Shutdown}}shutdown{{else if .Summary.Standby}}standby{{else}}active{{end}}</dd></div>
+  </dl>
+  {{if .Warning}}<p class="warning">{{.Warning}}</p>{{end}}
+  {{if $.ClusterMetrics}}<p><a href="/clusters/{{.Summary.Namespace}}/{{.Summary.Name}}/metrics?context={{urlquery .Summary.Context}}">Metrics for this cluster</a></p>{{end}}
+</section>
+<section class="card">
+  <h2>Data pods</h2>
+  {{if .Pods}}<div class="table-wrap"><table><thead><tr><th>Pod</th><th>Role</th><th>Phase</th><th>Ready</th></tr></thead>
+  <tbody>{{range .Pods}}<tr><td>{{.Name}}</td><td>{{.Role}}</td><td>{{.Phase}}</td><td>{{.Ready}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="muted">No data pods were returned.</p>{{end}}
+</section>
+{{end}}
+{{end}}
+{{if .Detail.Resource}}
+<section class="card danger-zone">
+  <h2>Actions</h2>
+  <p class="muted">Actions run asynchronously. Switchover changes the Patroni primary inside one PGO cluster. Standby promotion is one-way and does not fence another cluster or change DNS.</p>
+  <div class="action-grid">
+    <form method="post" action="/clusters/{{.Detail.Summary.Namespace}}/{{.Detail.Summary.Name}}/actions?context={{urlquery .Detail.Summary.Context}}" class="stack bordered">
+      <h3>Patroni switchover</h3>
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="switchover">
+      <label>Target pod or PGO instance (optional)<input name="targetInstance" placeholder="Leave blank to let PGO choose"></label>
+      <button type="submit">Start switchover</button>
+    </form>
+    <form method="post" action="/clusters/{{.Detail.Summary.Namespace}}/{{.Detail.Summary.Name}}/actions?context={{urlquery .Detail.Summary.Context}}" class="stack bordered">
+      <h3>Promote standby</h3>
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="promote-standby">
+      <label>Type resource name to confirm<input name="confirm" required></label>
+      <label class="check"><input type="checkbox" name="oldPrimaryFenced" value="true" required> I independently verified that the old primary is fenced</label>
+      <button type="submit" class="danger">Promote one-way</button>
+    </form>
+    <form method="post" action="/clusters/{{.Detail.Summary.Namespace}}/{{.Detail.Summary.Name}}/actions?context={{urlquery .Detail.Summary.Context}}" class="stack bordered">
+      <h3>Start cluster</h3>
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="start">
+      <button type="submit" class="secondary">Clear spec.shutdown</button>
+    </form>
+    <form method="post" action="/clusters/{{.Detail.Summary.Namespace}}/{{.Detail.Summary.Name}}/actions?context={{urlquery .Detail.Summary.Context}}" class="stack bordered">
+      <h3>Shut down cluster</h3>
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="shutdown">
+      <label>Type resource name to confirm<input name="confirm" required></label>
+      <button type="submit" class="danger">Shut down</button>
+    </form>
+  </div>
+</section>
+{{end}}
+<section class="card">
+  <h2>Update resource</h2>
+  <p class="muted">The full resource is replaced through the Kubernetes update API. Preserve metadata.resourceVersion and review chart ownership before editing managed fields. Use the action forms to start, shut down, promote, or switch over the cluster.</p>
+  <form method="post" action="/clusters/{{.Detail.Summary.Namespace}}/{{.Detail.Summary.Name}}/edit?context={{urlquery .Detail.Summary.Context}}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label>PostgresCluster JSON<textarea name="resource" rows="28" spellcheck="false" required>{{.ResourceJSON}}</textarea></label>
+    <label class="check"><input type="checkbox" name="dryRun" value="server" {{if .DryRun}}checked{{end}}> Server-side dry-run only</label>
+    <button type="submit">Update cluster</button>
+  </form>
+</section>
+{{if .Detail.Resource}}
+<section class="card danger-zone">
+  <h2>Delete resource</h2>
+  <form method="post" action="/clusters/{{.Detail.Summary.Namespace}}/{{.Detail.Summary.Name}}/delete?context={{urlquery .Detail.Summary.Context}}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label>Type resource name to confirm<input name="confirm" required></label>
+    <label class="check"><input type="checkbox" name="dryRun" value="server"> Server-side dry-run only</label>
+    <button type="submit" class="danger">Delete PostgresCluster</button>
+  </form>
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,18 @@
+{{define "content"}}
+{{if not .Prometheus}}<div class="notice">Set PGMANAGER__PROMETHEUS_URL to enable instant queries against an existing Prometheus-compatible API.</div>{{end}}
+<section class="card">
+  {{with .MetricsTarget}}
+  <p><strong>Cluster:</strong> {{.Context}} / {{.Namespace}} / {{.Name}}</p>
+  <p><strong>PromQL query:</strong> <code>{{$.Query}}</code></p>
+  <p><a href="/clusters/{{.Namespace}}/{{.Name}}?context={{urlquery .Context}}">Back to cluster</a></p>
+  {{else}}
+  <form method="get" action="/metrics" class="stack">
+    <label>PromQL instant query<input name="query" value="{{.Query}}" required></label>
+    <button type="submit" {{if not .Prometheus}}disabled{{end}}>Run query</button>
+  </form>
+  {{end}}
+</section>
+{{if .Samples}}<div class="table-wrap"><table><thead><tr><th>Labels</th><th>Value</th><th>Timestamp</th></tr></thead>
+<tbody>{{range .Samples}}<tr><td><code>{{json .Metric}}</code></td><td>{{.Value}}</td><td>{{formatTimestamp .Timestamp}}</td></tr>{{end}}</tbody></table></div>
+{{else if and .Prometheus (not .Error)}}<p class="empty">The query returned no samples.</p>{{end}}
+{{end}}

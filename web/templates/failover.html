@@ -1,0 +1,51 @@
+{{define "content"}}
+<section class="card">
+  <p class="muted">This read-only preflight is for a planned transition with a reachable, active source. KubernetesReady covers the listed Kubernetes checks. Verify replication freshness, fencing, SQL writability, and traffic routing separately.</p>
+  <form method="post" action="/failover" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="action-grid">
+      <fieldset class="bordered stack">
+        <legend>Active source</legend>
+        <label>Kubernetes context
+          <select name="source_context" required>
+            <option value="">Select source context</option>
+            {{range .Contexts}}<option value="{{.}}" {{if eq $.FailoverInput.Source.Context .}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label>Namespace<input name="source_namespace" value="{{.FailoverInput.Source.Namespace}}" required></label>
+        <label>PostgresCluster name<input name="source_name" value="{{.FailoverInput.Source.Name}}" required></label>
+      </fieldset>
+      <fieldset class="bordered stack">
+        <legend>Standby target</legend>
+        <label>Kubernetes context
+          <select name="target_context" required>
+            <option value="">Select target context</option>
+            {{range .Contexts}}<option value="{{.}}" {{if eq $.FailoverInput.Target.Context .}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label>Namespace<input name="target_namespace" value="{{.FailoverInput.Target.Namespace}}" required></label>
+        <label>PostgresCluster name<input name="target_name" value="{{.FailoverInput.Target.Name}}" required></label>
+      </fieldset>
+    </div>
+    <button type="submit">Run read-only preflight</button>
+  </form>
+</section>
+{{with .FailoverPlan}}
+<section class="card">
+  <h2>Preflight result</h2>
+  {{if .KubernetesReady}}<div class="notice">Kubernetes checks passed. Follow the ordered plan and complete each external gate at the indicated step.</div>{{else}}<div class="error">One or more Kubernetes checks failed. Do not start the planned transition from this result.</div>{{end}}
+  <p><strong>Source:</strong> {{.Source.Context}} / {{.Source.Namespace}} / {{.Source.Name}}<br>
+     <strong>Target:</strong> {{.Target.Context}} / {{.Target.Namespace}} / {{.Target.Name}}</p>
+  {{if .SourcePrimaryPod}}<p><strong>Observed source primary:</strong> {{.SourcePrimaryPod}}</p>{{end}}
+  <div class="table-wrap"><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>{{range .Checks}}<tr><td>{{.Name}}</td><td><span class="status {{.Status}}">{{.Status}}</span></td><td>{{.Message}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+<section class="card danger-zone">
+  <h2>Mandatory external gates</h2>
+  <ul>{{range .ExternalGates}}<li><code>{{.}}</code></li>{{end}}</ul>
+  <h2>Ordered execution plan</h2>
+  <ol>{{range .Steps}}<li>{{.}}</li>{{end}}</ol>
+</section>
+{{end}}
+{{end}}

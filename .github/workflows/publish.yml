@@ -1,0 +1,65 @@
+name: Publish container
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Verified release commit SHA
+        required: true
+        type: string
+      version:
+        description: Verified release version without the v prefix
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/egose/pg-manager
+
+jobs:
+  ghcr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.ref }}
+        persist-credentials: false
+    - name: Build and verify image
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        REVISION: ${{ inputs.ref }}
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$REVISION"
+        test "$(cat VERSION)" = "$VERSION"
+        docker build --pull \
+          --build-arg VERSION="$VERSION" \
+          --build-arg REVISION="$REVISION" \
+          --tag "$IMAGE:$VERSION" \
+          --tag "$IMAGE:latest" \
+          .
+        actual_version="$(docker run --rm "$IMAGE:$VERSION" --version)"
+        expected_version="pg-manager $VERSION $REVISION"
+        if [[ "$actual_version" != "$expected_version" ]]; then
+          printf 'Image version mismatch: expected %s, got %s\n' "$expected_version" "$actual_version" >&2
+          exit 1
+        fi
+    - name: Log in to GHCR
+      shell: bash
+      env:
+        GHCR_USERNAME: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+    - name: Publish image
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        docker push "$IMAGE:$VERSION"
+        docker push "$IMAGE:latest"

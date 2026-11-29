@@ -1,0 +1,70 @@
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c   # frozen: v6.0.0
+  hooks:
+  - id: check-added-large-files
+  - id: check-case-conflict
+  - id: check-executables-have-shebangs
+  - id: check-json
+  - id: check-vcs-permalinks
+  - id: check-yaml
+  - id: check-ast
+  - id: end-of-file-fixer
+  - id: trailing-whitespace
+- repo: https://github.com/macisamuele/language-formatters-pre-commit-hooks
+  rev: 4380fbb73a154b5f5624794c1c78d9719ccc860f   # frozen: v2.16.0
+  hooks:
+  - id: pretty-format-yaml
+    args: [--autofix, --indent, '2']
+- repo: https://github.com/gitleaks/gitleaks
+  rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e   # frozen: v8.30.1
+  hooks:
+  - id: gitleaks
+  - id: gitleaks
+    alias: gitleaks-history
+    name: Scan commit history for secrets
+    entry: gitleaks git --redact --log-opts=HEAD
+    always_run: true
+    stages: [manual]
+- repo: local
+  hooks:
+  - id: prettier
+    name: prettier
+    entry: .bin/prettier.sh
+    language: script
+    require_serial: true
+    files: \.(mjs|cjs|ts|tsx|js|jsx|json|css|scss|md|html)$
+    exclude: ^web/templates/
+  - id: gofmt
+    name: gofmt
+    entry: .bin/gofmt.sh
+    language: script
+    require_serial: true
+    files: \.go$
+  - id: actionlint
+    name: actionlint
+    entry: actionlint
+    language: system
+    pass_filenames: false
+    files: ^\.github/workflows/.*\.ya?ml$
+  - id: shellcheck
+    name: shellcheck
+    entry: shellcheck
+    language: system
+    files: ^(\.bin|scripts)/.*\.sh$
+  - id: commitlint
+    name: commitlint
+    entry: .bin/commitlint.sh
+    language: script
+    stages: [commit-msg]
+
+exclude: |
+  (?x)^(
+    CHANGELOG\.md |
+    (.*/)?package-lock\.json |
+    (.*/)?yarn\.lock |
+    (.*/)?pnpm-lock\.yaml
+  )$

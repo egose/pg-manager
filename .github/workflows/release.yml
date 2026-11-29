@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+    - v*.*.*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-publication
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      revision: ${{ steps.tag.outputs.revision }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        fetch-tags: true
+        persist-credentials: false
+    - name: Verify tagged checkout
+      id: tag
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash scripts/validate-release-tag.sh "$GITHUB_REF_NAME"
+        version="$(cat VERSION)"
+        if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+          printf 'Release tag %s does not match VERSION %s\n' "$GITHUB_REF_NAME" "$version" >&2
+          exit 1
+        fi
+        revision="$(git rev-parse HEAD)"
+        test "$revision" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+        test "$revision" = "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")"
+        printf 'version=%s\nrevision=%s\n' "$version" "$revision" >> "$GITHUB_OUTPUT"
+    - name: Set up Go
+      uses: ./.github/actions/setup-go
+    - name: Setup NPM Packages
+      uses: ./.github/actions/setup-npm
+    - name: Build and verify release archives
+      env:
+        VERSION: ${{ steps.tag.outputs.version }}
+        REVISION: ${{ steps.tag.outputs.revision }}
+      run: make release-verify
+    - name: Upload verified archives
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: release-archives
+        path: |
+          dist/release/*.tar.gz
+          dist/release/SHA256SUMS
+        if-no-files-found: error
+
+  release:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+    - name: Download verified archives
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: release-archives
+        path: dist/release
+    - name: Publish GitHub release
+      shell: bash
+      working-directory: dist/release
+      env:
+        GH_REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -euo pipefail
+        sha256sum --check --strict SHA256SUMS
+        gh release create "$GITHUB_REF_NAME" \
+          ./*.tar.gz SHA256SUMS \
+          --verify-tag \
+          --title "pg-manager $GITHUB_REF_NAME" \
+          --generate-notes
+
+  publish-image:
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      ref: ${{ needs.verify.outputs.revision }}
+      version: ${{ needs.verify.outputs.version }}

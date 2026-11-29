@@ -1,0 +1,17 @@
+{{define "content"}}
+<section class="card">
+  <p class="muted">Submit a complete PostgresCluster JSON resource. The server performs an access review before create. Dry-run asks Kubernetes admission to validate without persisting the object.</p>
+  <form method="post" action="/clusters/new" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label>Kubernetes context
+      <select name="context" required>
+        <option value="">Select a context</option>
+        {{range .Contexts}}<option value="{{.}}" {{if eq $.Context .}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </label>
+    <label>PostgresCluster JSON<textarea name="resource" rows="30" spellcheck="false" required>{{.ResourceJSON}}</textarea></label>
+    <label class="check"><input type="checkbox" name="dryRun" value="server" {{if .DryRun}}checked{{end}}> Server-side dry-run only</label>
+    <button type="submit">Create cluster</button>
+  </form>
+</section>
+{{end}}

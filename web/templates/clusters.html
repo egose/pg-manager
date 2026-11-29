@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="toolbar">
+  <form method="get" action="/clusters" class="inline">
+    <label for="context">Kubernetes context</label>
+    <select id="context" name="context">
+      <option value="">All configured contexts</option>
+      {{range .Contexts}}<option value="{{.}}" {{if eq $.Context .}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label for="namespace">Namespace</label>
+    <input id="namespace" name="namespace" value="{{.Namespace}}" placeholder="All authorized namespaces">
+    <button type="submit" class="secondary">Filter</button>
+  </form>
+  <a class="button" href="/clusters/new{{if .Context}}?context={{urlquery .Context}}{{end}}">Create cluster</a>
+</div>
+{{if .Clusters}}
+<div class="table-wrap"><table>
+  <thead><tr><th>Context</th><th>Namespace</th><th>Name</th><th>PostgreSQL</th><th>Instances</th><th>Generation</th><th>State</th><th>Created</th></tr></thead>
+  <tbody>{{range .Clusters}}<tr>
+    <td>{{.Context}}</td>
+    <td>{{.Namespace}}</td>
+    <td><a href="/clusters/{{.Namespace}}/{{.Name}}?context={{urlquery .Context}}">{{.Name}}</a></td>
+    <td>{{.PostgresVersion}}</td>
+    <td>{{.ReadyInstances}} / {{.Instances}}</td>
+    <td>{{.ObservedGeneration}} / {{.Generation}}</td>
+    <td>{{if .Shutdown}}shutdown{{else if .Standby}}standby{{else}}active{{end}}</td>
+    <td>{{formatTime .CreatedAt}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{else if not .Error}}<p class="empty">No PostgresCluster resources were returned for this filter.</p>{{end}}
+{{end}}

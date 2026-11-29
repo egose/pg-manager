@@ -1,0 +1,17 @@
+{{define "content"}}
+{{with .Job}}<section class="card">
+  <dl class="summary">
+    <div><dt>ID</dt><dd><code>{{.ID}}</code></dd></div>
+    <div><dt>Action</dt><dd>{{.Action}}</dd></div>
+    <div><dt>Target</dt><dd>{{.Target}}</dd></div>
+    {{if .TargetInstance}}<div><dt>Requested replica</dt><dd>{{.TargetInstance}}</dd></div>{{end}}
+    <div><dt>Status</dt><dd><span class="status {{.Status}}">{{.Status}}</span></dd></div>
+    <div><dt>Kubernetes change</dt><dd>{{.Phase}}</dd></div>
+    <div><dt>Created</dt><dd>{{formatTime .CreatedAt}}</dd></div>
+    <div><dt>Updated</dt><dd>{{formatTime .UpdatedAt}}</dd></div>
+  </dl>
+  <h2>Latest status</h2><p>{{.Message}}</p>
+  {{if eq .Status "running"}}<p class="muted">This page refreshes every five seconds.</p>{{end}}
+  <p><a href="/jobs">All jobs</a></p>
+</section>{{end}}
+{{end}}
