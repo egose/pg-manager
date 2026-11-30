@@ -1,0 +1,136 @@
+nameOverride: ''
+fullnameOverride: ''
+
+image:
+  repository: ghcr.io/egose/pg-manager
+  # Empty uses the chart's appVersion, without a v prefix.
+  tag: ''
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Existing Secret in the release namespace. Empty uses <fullname>-auth.
+# Required keys: PGMANAGER__ADMIN_USERNAME and PGMANAGER__ADMIN_PASSWORD.
+# Optional key: PGMANAGER__SESSION_SECRET.
+envSecretName: ''
+# Additional non-secret settings from docs/configuration.md. Use kubeconfig
+# and persistence below for the corresponding file paths.
+env: {}
+
+serviceAccount:
+  create: true
+  # Required when create is false.
+  name: ''
+  annotations: {}
+
+rbac:
+  create: true
+  # Empty grants access in the release namespace. Otherwise list each managed namespace.
+  namespaces: []
+  # Read-only by default. Add only the needed verbs: create, update, patch, delete.
+  writeVerbs: []
+
+kubeconfig:
+  # Empty uses in-cluster credentials. Otherwise mount this existing Secret
+  # (key: kubeconfig) and use its credentials instead of the ServiceAccount.
+  existingSecret: ''
+
+persistence:
+  # Optional existing PVC in the release namespace for jobs.json. The claim
+  # must be writable by the container. Empty keeps job history in memory.
+  existingClaim: ''
+
+service:
+  type: ClusterIP
+  # The Service always targets port 8080 on the container.
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ''
+  annotations: {}
+  hosts:
+  - host: pg-manager.example.com
+    paths:
+    - path: /
+      pathType: Prefix
+  tls: []
+
+# Optional OpenShift Route with edge TLS termination.
+route:
+  enabled: false
+  host: ''
+  annotations: {}
+
+# Requires Gateway API resources and a controller in the cluster.
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs:
+  - name: gateway
+    sectionName: https
+  hostnames:
+  - pg-manager.example.com
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+
+# When enabled, ingress requires explicit peers. Egress allows DNS and the
+# rules below. Add API server access for your cluster/CNI before enabling.
+networkPolicy:
+  enabled: false
+  ingressFrom: []
+  dnsPeers:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        k8s-app: kube-dns
+  extraEgress: []
+
+podAnnotations: {}
+podLabels: {}
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+  # With an existing PVC, fsGroup defaults to the image's GID (1000).
+  # Set fsGroup here if your storage or cluster security policy requires another GID.
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 2
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 4
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 24
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

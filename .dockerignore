@@ -13,6 +13,7 @@ VERSION
 dist/
 .go-release-reproducibility-*/
 docs/
+helm/
 scripts/
 .bin/
 .venv/

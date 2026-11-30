@@ -1,0 +1,44 @@
+{{- if and .Values.rbac.create (not .Values.kubeconfig.existingSecret) -}}
+{{- $fullname := include "pg-manager.fullname" . -}}
+{{- $account := include "pg-manager.serviceAccountName" . -}}
+{{- $writeVerbs := .Values.rbac.writeVerbs | default list -}}
+{{- range $writeVerbs -}}
+{{- if not (has . (list "create" "update" "patch" "delete")) -}}
+{{- fail (printf "rbac.writeVerbs: %v is not one of create, update, patch, delete" .) -}}
+{{- end -}}
+{{- end -}}
+{{- range .Values.rbac.namespaces | default (list .Release.Namespace) | uniq }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname | quote }}
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "pg-manager.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [postgres-operator.crunchydata.com]
+    resources: [postgresclusters]
+    verbs:
+      {{- concat (list "get" "list") $writeVerbs | uniq | toYaml | nindent 6 }}
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname | quote }}
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "pg-manager.labels" $ | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account | quote }}
+    namespace: {{ $.Release.Namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname | quote }}
+{{- end }}
+{{- end }}

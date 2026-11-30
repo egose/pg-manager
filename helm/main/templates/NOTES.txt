@@ -1,0 +1,7 @@
+For direct access to pg-manager, run:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pg-manager.fullname" . }} 8080:{{ .Values.service.port }}
+
+Open http://localhost:8080 and log in with the admin credentials from the configured Secret.
+If you enabled secure cookies, use your HTTPS endpoint for browser access.
+With namespace-scoped RBAC, set the namespace filter on the Clusters page.

@@ -49,6 +49,41 @@ Run the container with the required environment and either in-cluster credential
 docker run --rm -p 8080:8080 --env-file .env "pg-manager:$(cat VERSION)"
 ```
 
+## Deploy to Kubernetes
+
+The Helm chart in [`helm/main`](helm/main) uses `ghcr.io/egose/pg-manager` by default and pins the tag to the chart's `appVersion`. For your own image, push it to a registry the cluster can pull from and set `image.repository` and `image.tag` in your values. If the registry requires authentication, reference a pull Secret in `imagePullSecrets`.
+
+Choose an existing namespace in a cluster with the Crunchy PGO `PostgresCluster` CRD installed. This example installs into `postgres` and grants read-only access there. Prepare a private env file with `PGMANAGER__ADMIN_USERNAME` and `PGMANAGER__ADMIN_PASSWORD` as `KEY=value` lines. You can also include `PGMANAGER__SESSION_SECRET` (at least 32 characters) to keep browser logins valid across restarts.
+
+```sh
+kubectl -n postgres create secret generic pg-manager-auth --from-env-file=/path/to/pg-manager-auth.env
+helm upgrade --install pg-manager ./helm/main --namespace postgres --wait
+kubectl -n postgres port-forward svc/pg-manager 8080:8080
+```
+
+Open <http://localhost:8080/clusters?namespace=postgres> and sign in. Set the namespace filter when using namespace-scoped RBAC; an unfiltered list requires cluster-wide permissions.
+
+See [example values](helm/main/values-example.yaml) for overrides. A few common settings:
+
+- **Access:** Set `rbac.namespaces` to manage named namespaces other than the release namespace. Set `rbac.writeVerbs` to the operations you need (`create`, `update`, `patch` for actions, `delete`). To reuse existing RBAC, set `rbac.create=false` and configure `serviceAccount.create` and `serviceAccount.name` as appropriate. See [Kubernetes RBAC](docs/kubernetes-rbac.md) for the permission mapping.
+- **HTTPS:** Enable `ingress`, `httpRoute`, or OpenShift `route` for your controller and serve pg-manager at `/`. Set `env.PGMANAGER__SECURE_COOKIES=true` when accessing the UI over HTTPS.
+- **Persistent jobs:** Set `persistence.existingClaim` to a writable PVC in the release namespace. The chart mounts it at `/var/lib/pg-manager` and uses one replica with `Recreate` updates, so upgrades briefly interrupt access.
+- **Multiple Kubernetes contexts:** Set `kubeconfig.existingSecret` to a Secret in the release namespace with a self-contained kubeconfig in the `kubeconfig` key. Set `env.PGMANAGER__KUBE_CONTEXTS` to a comma-separated list; RBAC comes from the kubeconfig identities in this mode.
+- **Network policy:** If you enable `networkPolicy`, set `ingressFrom` for your callers and `extraEgress` for the Kubernetes API endpoints and any Prometheus service you use. Use the API destinations and ports your CNI enforces, and adjust `dnsPeers` for your cluster.
+
+### Use as a Helm dependency
+
+Releases publish the chart to `oci://ghcr.io/egose/charts/pg-manager`. Add it to your parent chart's `Chart.yaml`, replacing `0.1.0` with a published release version:
+
+```yaml
+dependencies:
+  - name: pg-manager
+    version: '0.1.0'
+    repository: oci://ghcr.io/egose/charts
+```
+
+Run `helm dependency update` from the parent chart directory. If the OCI package is private, run `helm registry login ghcr.io` first with credentials that can read the package. Configure the dependency under `pg-manager:` in the parent chart's values; for example, set `pg-manager.envSecretName` to the admin Secret in the parent release namespace.
+
 ## Production safety
 
 Terminate TLS at a trusted ingress, enable `PGMANAGER__SECURE_COOKIES`, use strong unique admin/session secrets, and grant only required Kubernetes permissions. Run one replica: job storage has no interprocess locking or shared queue, and ephemeral sessions are process-specific. Set `PGMANAGER__JOB_STORE_PATH` on a persistent volume to retain job history; unfinished jobs are marked `interrupted` on restart and are never resumed automatically.
@@ -59,7 +94,7 @@ Metrics are not collected by pg-manager. `PGMANAGER__PROMETHEUS_URL` must identi
 
 ## Releases
 
-Run the **Create Release Tag** dispatch workflow. It uses `release-it` to synchronize `package.json` and `VERSION`, generates `CHANGELOG.md` through `pnpm changelog`, creates a signed release-candidate commit and annotated tag, and auto-merges the release PR. The tag triggers `@repo-toolkit/go-release` archive and reproducibility checks before GitHub release and GHCR publication. See [release dispatch and local verification](docs/release-tag-dispatch.md).
+Run the **Create Release Tag** dispatch workflow. It uses `release-it` to synchronize `package.json` and `VERSION`, generates `CHANGELOG.md` through `pnpm changelog`, creates a signed release-candidate commit and annotated tag, and auto-merges the release PR. The tag triggers `@repo-toolkit/go-release` archive and reproducibility checks before publishing the GitHub release, container image, and Helm chart. See [release dispatch and local verification](docs/release-tag-dispatch.md).
 
 ## License
 

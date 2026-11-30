@@ -1,0 +1,35 @@
+# Create this Secret in the release namespace with PGMANAGER__ADMIN_USERNAME,
+# PGMANAGER__ADMIN_PASSWORD, and optionally PGMANAGER__SESSION_SECRET.
+envSecretName: pg-manager-auth
+
+rbac:
+  # Use [] to manage the release namespace, or list the existing PGO namespaces.
+  namespaces:
+  - postgres
+  # Read-only by default. For example, add [patch] for cluster actions.
+  writeVerbs: []
+
+# For a custom container build:
+# image:
+#   repository: registry.example.com/pg-manager
+#   tag: '0.1.0'
+
+# For TLS via an existing Ingress controller and TLS Secret:
+# env:
+#   PGMANAGER__SECURE_COOKIES: 'true'
+# ingress:
+#   enabled: true
+#   className: nginx
+#   hosts:
+#   - host: pg-manager.example.com
+#     paths:
+#     - path: /
+#       pathType: Prefix
+#   tls:
+#   - secretName: pg-manager-tls
+#     hosts:
+#     - pg-manager.example.com
+
+# To keep job history across restarts, provide an existing writable PVC:
+# persistence:
+#   existingClaim: pg-manager-jobs

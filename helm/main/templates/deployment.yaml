@@ -1,0 +1,140 @@
+{{- $fullname := include "pg-manager.fullname" . -}}
+{{- $authSecret := .Values.envSecretName | default (printf "%s-auth" $fullname) -}}
+{{- $authKeys := list "PGMANAGER__ADMIN_USERNAME" "PGMANAGER__ADMIN_PASSWORD" "PGMANAGER__SESSION_SECRET" -}}
+{{- $kubeconfig := .Values.kubeconfig.existingSecret -}}
+{{- $jobClaim := .Values.persistence.existingClaim -}}
+{{- $env := dict
+  "PGMANAGER__IN_CLUSTER" (not $kubeconfig)
+  "PGMANAGER__LISTEN_ADDRESS" ":8080"
+  "PGMANAGER__KUBECONFIG" ""
+  "PGMANAGER__JOB_STORE_PATH" ""
+-}}
+{{- $podSecurityContext := dict -}}
+{{- if $kubeconfig -}}
+{{- $_ := set $env "PGMANAGER__KUBECONFIG" "/etc/pg-manager/kubeconfig" -}}
+{{- end -}}
+{{- if $jobClaim -}}
+{{- $_ := set $env "PGMANAGER__JOB_STORE_PATH" "/var/lib/pg-manager/jobs.json" -}}
+{{- $_ := set $podSecurityContext "fsGroup" 1000 -}}
+{{- end -}}
+{{- range concat (keys $env) $authKeys -}}
+{{- if hasKey $.Values.env . -}}
+{{- fail (printf "env.%s is managed by the chart" .) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname | quote }}
+  labels:
+    {{- include "pg-manager.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # The job store has no interprocess locking. Stop the old pod before starting its replacement.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "pg-manager.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- merge (include "pg-manager.labels" . | fromYaml) .Values.podLabels | toYaml | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "pg-manager.serviceAccountName" . | quote }}
+      automountServiceAccountToken: {{ not $kubeconfig }}
+      {{- with mergeOverwrite $podSecurityContext .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: pg-manager
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- range $key, $value := merge $env .Values.env }}
+            - name: {{ $key | quote }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- range $authKeys }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret | quote }}
+                  key: {{ . }}
+                  {{- if eq . "PGMANAGER__SESSION_SECRET" }}
+                  optional: true
+                  {{- end }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if or $jobClaim $kubeconfig }}
+          volumeMounts:
+            {{- if $jobClaim }}
+            - name: jobs
+              mountPath: /var/lib/pg-manager
+            {{- end }}
+            {{- if $kubeconfig }}
+            - name: kubeconfig
+              mountPath: /etc/pg-manager
+              readOnly: true
+            {{- end }}
+          {{- end }}
+      {{- if or $jobClaim $kubeconfig }}
+      volumes:
+        {{- if $jobClaim }}
+        - name: jobs
+          persistentVolumeClaim:
+            claimName: {{ $jobClaim | quote }}
+        {{- end }}
+        {{- if $kubeconfig }}
+        - name: kubeconfig
+          secret:
+            secretName: {{ $kubeconfig | quote }}
+            items:
+              - key: kubeconfig
+                path: kubeconfig
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
