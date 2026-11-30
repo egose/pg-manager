@@ -15,6 +15,7 @@
 5. The action creates an annotated tag whose message contains the release changelog, creates a signed release commit, pushes the branch and tag, and opens a release-candidate PR. The workflow auto-merges that PR and deletes its changelog branch.
 6. The tag push triggers **Release**. It checks that the tag matches `VERSION` and points to the checked-out commit, then runs `make release-verify`. This runs `make check`, builds archives with `@repo-toolkit/go-release`, verifies their checksums and host-compatible `--version` output, and compares two independent builds for reproducibility.
 7. After verification passes, the workflow publishes the verified archives and checksums to GitHub Releases and calls **Publish container** for the same commit and version. The container job verifies `--version` before publishing the versioned image and `latest` to GHCR.
+8. After **Publish container** succeeds, **Publish Helm chart** packages `helm/main` from the same commit with the release version as both `version` and `appVersion`. It lints the package, pushes it to `oci://ghcr.io/egose/charts/pg-manager`, and compares the pulled package to the original. The chart's default container tag matches the release.
 
 **Create Release Tag** and **Release** share the `release-publication` concurrency group with `cancel-in-progress: false`. Complete each release before dispatching the next; GitHub Actions keeps at most one pending run in a group.
 

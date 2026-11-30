@@ -1,0 +1,58 @@
+name: Publish Helm chart
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Verified release commit SHA
+        required: true
+        type: string
+      version:
+        description: Verified release version without the v prefix
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  OCI_REGISTRY: ghcr.io
+  CHART_REPOSITORY: oci://ghcr.io/egose/charts
+
+jobs:
+  ghcr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.ref }}
+        persist-credentials: false
+    - name: Package and lint chart
+      shell: bash
+      env:
+        REVISION: ${{ inputs.ref }}
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$REVISION"
+        test "$(cat VERSION)" = "$VERSION"
+        helm package helm/main --version "$VERSION" --app-version "$VERSION" --destination "$RUNNER_TEMP"
+        helm lint --strict "$RUNNER_TEMP/pg-manager-$VERSION.tgz"
+    - name: Log in to GHCR
+      shell: bash
+      env:
+        GHCR_USERNAME: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: printf '%s' "$GHCR_TOKEN" | helm registry login "$OCI_REGISTRY" --username "$GHCR_USERNAME" --password-stdin
+    - name: Publish and verify chart
+      shell: bash
+      run: |
+        set -euo pipefail
+        archive="pg-manager-$VERSION.tgz"
+        helm push "$RUNNER_TEMP/$archive" "$CHART_REPOSITORY"
+        verify_dir="$(mktemp -d "$RUNNER_TEMP/verify-chart.XXXXXX")"
+        helm pull "$CHART_REPOSITORY/pg-manager" --version "$VERSION" --destination "$verify_dir"
+        cmp "$RUNNER_TEMP/$archive" "$verify_dir/$archive"

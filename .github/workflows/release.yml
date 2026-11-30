@@ -95,3 +95,13 @@ jobs:
     with:
       ref: ${{ needs.verify.outputs.revision }}
       version: ${{ needs.verify.outputs.version }}
+
+  publish-helm:
+    needs: [verify, publish-image]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-helm.yml
+    with:
+      ref: ${{ needs.verify.outputs.revision }}
+      version: ${{ needs.verify.outputs.version }}
