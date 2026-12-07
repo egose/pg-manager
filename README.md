@@ -68,8 +68,25 @@ See [example values](helm/main/values-example.yaml) for overrides. A few common 
 - **Access:** Set `rbac.namespaces` to manage named namespaces other than the release namespace. Set `rbac.writeVerbs` to the operations you need (`create`, `update`, `patch` for actions, `delete`). To reuse existing RBAC, set `rbac.create=false` and configure `serviceAccount.create` and `serviceAccount.name` as appropriate. See [Kubernetes RBAC](docs/kubernetes-rbac.md) for the permission mapping.
 - **HTTPS:** Enable `ingress`, `httpRoute`, or OpenShift `route` for your controller and serve pg-manager at `/`. Set `env.PGMANAGER__SECURE_COOKIES=true` when accessing the UI over HTTPS.
 - **Persistent jobs:** Set `persistence.existingClaim` to a writable PVC in the release namespace. The chart mounts it at `/var/lib/pg-manager` and uses one replica with `Recreate` updates, so upgrades briefly interrupt access.
-- **Multiple Kubernetes contexts:** Set `kubeconfig.existingSecret` to a Secret in the release namespace with a self-contained kubeconfig in the `kubeconfig` key. Set `env.PGMANAGER__KUBE_CONTEXTS` to a comma-separated list; RBAC comes from the kubeconfig identities in this mode.
+- **Multiple Kubernetes contexts:** Use a self-contained kubeconfig, either from `kubeconfig.existingSecret` (a Secret in the release namespace with a `kubeconfig` key) or from [private Helm values](#let-helm-manage-the-kubeconfig-secret). Set `env.PGMANAGER__KUBE_CONTEXTS` to a comma-separated list; RBAC comes from the kubeconfig identities in this mode.
 - **Network policy:** If you enable `networkPolicy`, set `ingressFrom` for your callers and `extraEgress` for the Kubernetes API endpoints and any Prometheus service you use. Use the API destinations and ports your CNI enforces, and adjust `dnsPeers` for your cluster.
+
+### Let Helm manage the kubeconfig Secret
+
+Save an override as `helm/main/values-local.secret.yaml` (gitignored). Replace the placeholder with the full kubeconfig, including its cluster endpoints, credentials, and contexts:
+
+```yaml
+kubeconfig:
+  existingSecret: ''
+  secretContent: |
+    <paste the full kubeconfig here>
+env:
+  PGMANAGER__KUBE_CONTEXTS: 'gold,golddr'
+```
+
+Pass the override with `-f helm/main/values-local.secret.yaml`, or load a kubeconfig file directly with `--set-file kubeconfig.secretContent=./targets.kubeconfig`. With either method, leave `kubeconfig.existingSecret` empty. Helm creates the Secret in the release namespace. Updating the content through Helm creates a new Secret and rolls pg-manager onto it.
+
+Helm stores the credentials in release history even when the local file is gitignored. Use `kubeconfig.existingSecret` to keep the credentials out of Helm release data.
 
 ### Use as a Helm dependency
 

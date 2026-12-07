@@ -30,9 +30,12 @@ rbac:
   writeVerbs: []
 
 kubeconfig:
-  # Empty uses in-cluster credentials. Otherwise mount this existing Secret
-  # (key: kubeconfig) and use its credentials instead of the ServiceAccount.
+  # Set one option to use a kubeconfig. If both are empty, use in-cluster credentials.
+  # Name of an existing Secret in the release namespace (key: kubeconfig).
   existingSecret: ''
+  # Full kubeconfig as a string. Helm creates the Secret and stores the content
+  # in release history. Supply it from a private values file or with --set-file.
+  secretContent: ''
 
 persistence:
   # Optional existing PVC in the release namespace for jobs.json. The claim

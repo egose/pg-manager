@@ -1,16 +1,16 @@
 {{- $fullname := include "pg-manager.fullname" . -}}
 {{- $authSecret := .Values.envSecretName | default (printf "%s-auth" $fullname) -}}
 {{- $authKeys := list "PGMANAGER__ADMIN_USERNAME" "PGMANAGER__ADMIN_PASSWORD" "PGMANAGER__SESSION_SECRET" -}}
-{{- $kubeconfig := .Values.kubeconfig.existingSecret -}}
+{{- $kubeconfigSecret := include "pg-manager.kubeconfigSecretName" . -}}
 {{- $jobClaim := .Values.persistence.existingClaim -}}
 {{- $env := dict
-  "PGMANAGER__IN_CLUSTER" (not $kubeconfig)
+  "PGMANAGER__IN_CLUSTER" (not $kubeconfigSecret)
   "PGMANAGER__LISTEN_ADDRESS" ":8080"
   "PGMANAGER__KUBECONFIG" ""
   "PGMANAGER__JOB_STORE_PATH" ""
 -}}
 {{- $podSecurityContext := dict -}}
-{{- if $kubeconfig -}}
+{{- if $kubeconfigSecret -}}
 {{- $_ := set $env "PGMANAGER__KUBECONFIG" "/etc/pg-manager/kubeconfig" -}}
 {{- end -}}
 {{- if $jobClaim -}}
@@ -50,7 +50,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "pg-manager.serviceAccountName" . | quote }}
-      automountServiceAccountToken: {{ not $kubeconfig }}
+      automountServiceAccountToken: {{ not $kubeconfigSecret }}
       {{- with mergeOverwrite $podSecurityContext .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -98,29 +98,29 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if or $jobClaim $kubeconfig }}
+          {{- if or $jobClaim $kubeconfigSecret }}
           volumeMounts:
             {{- if $jobClaim }}
             - name: jobs
               mountPath: /var/lib/pg-manager
             {{- end }}
-            {{- if $kubeconfig }}
+            {{- if $kubeconfigSecret }}
             - name: kubeconfig
               mountPath: /etc/pg-manager
               readOnly: true
             {{- end }}
           {{- end }}
-      {{- if or $jobClaim $kubeconfig }}
+      {{- if or $jobClaim $kubeconfigSecret }}
       volumes:
         {{- if $jobClaim }}
         - name: jobs
           persistentVolumeClaim:
             claimName: {{ $jobClaim | quote }}
         {{- end }}
-        {{- if $kubeconfig }}
+        {{- if $kubeconfigSecret }}
         - name: kubeconfig
           secret:
-            secretName: {{ $kubeconfig | quote }}
+            secretName: {{ $kubeconfigSecret | quote }}
             items:
               - key: kubeconfig
                 path: kubeconfig
