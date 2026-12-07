@@ -1,3 +1,9 @@
+## [0.2.0](https://github.com/egose/pg-manager/compare/v0.1.1...v0.2.0) (2026-12-07)
+
+### Features
+
+* support Helm-managed kubeconfig secrets ([959003e](https://github.com/egose/pg-manager/commit/959003e859f61af1562070e67a99d1126e4ebbf9))
+
 ## 0.1.1 (2026-11-30)
 
 ### Features
