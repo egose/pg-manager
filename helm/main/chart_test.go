@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -17,14 +19,19 @@ import (
 	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
-func renderChart(t *testing.T, flags ...string) map[string][]json.RawMessage {
+func templateChart(t *testing.T, flags ...string) ([]byte, error) {
 	t.Helper()
 	helm, err := exec.LookPath("helm")
 	if err != nil {
 		t.Skip("Helm is required to render the chart")
 	}
 	args := append([]string{"template", "pg-manager", ".", "--namespace", "tools"}, flags...)
-	output, err := exec.Command(helm, args...).CombinedOutput()
+	return exec.Command(helm, args...).CombinedOutput()
+}
+
+func renderChart(t *testing.T, flags ...string) map[string][]json.RawMessage {
+	t.Helper()
+	output, err := templateChart(t, flags...)
 	if err != nil {
 		t.Fatalf("helm template: %v\n%s", err, output)
 	}
@@ -66,6 +73,9 @@ func TestInClusterDeployment(t *testing.T) {
 	binding := singleManifest[rbacv1.RoleBinding](t, manifests, "RoleBinding")
 	if len(manifests["NetworkPolicy"]) != 0 || len(manifests["ClusterRoleBinding"]) != 0 {
 		t.Fatal("default deployment should not restrict egress or grant cluster-wide permissions")
+	}
+	if len(manifests["Secret"]) != 0 {
+		t.Fatal("in-cluster mode must not create a kubeconfig Secret")
 	}
 	if deployment.Spec.Replicas == nil || *deployment.Spec.Replicas != 1 || deployment.Spec.Strategy.Type != appsv1.RecreateDeploymentStrategyType {
 		t.Fatal("deployment upgrades must preserve a single job writer")
@@ -126,6 +136,9 @@ func TestRoleBindingOutsideReleaseNamespace(t *testing.T) {
 
 func TestMountedKubeconfigAndJobStore(t *testing.T) {
 	manifests := renderChart(t, "--set", "kubeconfig.existingSecret=remote-kubeconfig,persistence.existingClaim=job-history")
+	if len(manifests["Secret"]) != 0 {
+		t.Fatal("an existing kubeconfig Secret must stay externally managed")
+	}
 	deployment := singleManifest[appsv1.Deployment](t, manifests, "Deployment")
 	pod := deployment.Spec.Template.Spec
 	if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken || len(manifests["RoleBinding"]) != 0 {
@@ -147,6 +160,42 @@ func TestMountedKubeconfigAndJobStore(t *testing.T) {
 	}
 	if !reflect.DeepEqual(container.VolumeMounts, wantMounts) || pod.SecurityContext == nil || pod.SecurityContext.FSGroup == nil || *pod.SecurityContext.FSGroup != 1000 {
 		t.Fatal("kubeconfig and job volumes must be mounted at the configured paths with write access for job history")
+	}
+}
+
+func TestManagedKubeconfig(t *testing.T) {
+	const kubeconfig = "apiVersion: v1\nkind: Config\n# {{ example }}\n"
+	path := filepath.Join(t.TempDir(), "kubeconfig")
+	var previousName string
+	for _, content := range []string{kubeconfig, kubeconfig + "# rotated\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		manifests := renderChart(t, "--set-file", "kubeconfig.secretContent="+path)
+		secret := singleManifest[corev1.Secret](t, manifests, "Secret")
+		if secret.Type != corev1.SecretTypeOpaque || string(secret.Data["kubeconfig"]) != content {
+			t.Fatal("the managed Secret must contain the exact kubeconfig bytes")
+		}
+		if secret.Name == previousName {
+			t.Fatal("changed content must get a new Secret name")
+		}
+		previousName = secret.Name
+
+		deployment := singleManifest[appsv1.Deployment](t, manifests, "Deployment")
+		pod := deployment.Spec.Template.Spec
+		if len(pod.Volumes) != 1 || pod.Volumes[0].Secret == nil || pod.Volumes[0].Secret.SecretName != secret.Name {
+			t.Fatal("the pod must mount the managed Secret for the current kubeconfig")
+		}
+		if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken || len(manifests["RoleBinding"]) != 0 {
+			t.Fatal("managed kubeconfig mode must replace in-cluster credentials")
+		}
+	}
+}
+
+func TestKubeconfigSourcesAreMutuallyExclusive(t *testing.T) {
+	output, err := templateChart(t, "--set-string", "kubeconfig.existingSecret=remote-kubeconfig,kubeconfig.secretContent=example")
+	if err == nil || !bytes.Contains(output, []byte("set only one of kubeconfig.existingSecret and kubeconfig.secretContent")) {
+		t.Fatalf("expected Helm to reject conflicting kubeconfig sources: %v\n%s", err, output)
 	}
 }
 

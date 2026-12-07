@@ -1,4 +1,4 @@
-{{- if and .Values.rbac.create (not .Values.kubeconfig.existingSecret) -}}
+{{- if and .Values.rbac.create (not (include "pg-manager.kubeconfigSecretName" .)) -}}
 {{- $fullname := include "pg-manager.fullname" . -}}
 {{- $account := include "pg-manager.serviceAccountName" . -}}
 {{- $writeVerbs := .Values.rbac.writeVerbs | default list -}}

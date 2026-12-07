@@ -60,3 +60,19 @@ Create the name of the service account to use
 {{- required "set serviceAccount.name when serviceAccount.create is false" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Choose the Secret to mount, or return an empty name for in-cluster access.
+For managed content, change the name so a new pod mounts the new credentials.
+*/}}
+{{- define "pg-manager.kubeconfigSecretName" -}}
+{{- $kubeconfig := .Values.kubeconfig | default dict -}}
+{{- if $kubeconfig.secretContent -}}
+  {{- if $kubeconfig.existingSecret -}}
+    {{- fail "set only one of kubeconfig.existingSecret and kubeconfig.secretContent" -}}
+  {{- end -}}
+  {{- printf "%s-kubeconfig-%s" (include "pg-manager.fullname" .) ($kubeconfig.secretContent | sha256sum | trunc 16) -}}
+{{- else -}}
+  {{- $kubeconfig.existingSecret | default "" -}}
+{{- end -}}
+{{- end -}}
